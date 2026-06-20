@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/router';
 import AOS from 'aos';
 import 'aos/dist/aos.css';
@@ -6,12 +6,14 @@ import api from '../utils/api';
 
 export default function HomePage() {
     const [isAuth, setIsAuth] = useState(false);
+    const [activeSection, setActiveSection] = useState('hero');
+    const [isMenuOpen, setIsMenuOpen] = useState(false);
     const router = useRouter();
 
     // Images en ligne depuis Unsplash et autres sources gratuites
     const images = {
-        heroFleet: 'https://images.unsplash.com/photo-1550355291-bbee04a92027?w=1920&q=80', // Flotte de voitures de luxe
-        dashboardPreview: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&q=80', // Dashboard analytics
+        heroFleet: 'https://images.unsplash.com/photo-1550355291-bbee04a92027?w=1920&q=80',
+        dashboardPreview: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=800&q=80',
         avatar1: 'https://images.unsplash.com/photo-1472099645785-5658abf4ff4e?w=200&h=200&fit=crop&crop=face',
         avatar2: 'https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200&h=200&fit=crop&crop=face',
         avatar3: 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=200&h=200&fit=crop&crop=face',
@@ -23,7 +25,16 @@ export default function HomePage() {
         mobileApp: 'https://images.unsplash.com/photo-1512941937669-90a1b58e7e9c?w=500&q=80'
     };
 
-    // Icônes SVG inline
+    // Configuration des sections pour la navigation
+    const sections = [
+        { id: 'hero', label: 'Accueil' },
+        { id: 'stats', label: 'Statistiques' },
+        { id: 'features', label: 'Fonctionnalités' },
+        { id: 'gallery', label: 'Aperçu' },
+        { id: 'cta', label: 'Démarrer' }
+    ];
+
+    // Icônes SVG inline (inchangé)
     const icons = {
         uptime: (
             <svg className="w-12 h-12 text-[#00288e]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -51,6 +62,44 @@ export default function HomePage() {
             </svg>
         )
     };
+
+    // Fonction de défilement fluide vers les sections
+    const scrollToSection = useCallback((sectionId) => {
+        const element = document.getElementById(sectionId);
+        if (element) {
+            const headerOffset = 80; // Hauteur du header fixe
+            const elementPosition = element.getBoundingClientRect().top;
+            const offsetPosition = elementPosition + window.pageYOffset - headerOffset;
+
+            window.scrollTo({
+                top: offsetPosition,
+                behavior: 'smooth'
+            });
+            
+            setActiveSection(sectionId);
+            setIsMenuOpen(false); // Fermer le menu mobile après navigation
+        }
+    }, []);
+
+    // Détection de la section active pendant le défilement
+    useEffect(() => {
+        const handleScroll = () => {
+            const scrollPosition = window.scrollY + 100;
+
+            const sections = ['hero', 'stats', 'features', 'gallery', 'cta'];
+            
+            for (let i = sections.length - 1; i >= 0; i--) {
+                const section = document.getElementById(sections[i]);
+                if (section && section.offsetTop <= scrollPosition) {
+                    setActiveSection(sections[i]);
+                    break;
+                }
+            }
+        };
+
+        window.addEventListener('scroll', handleScroll, { passive: true });
+        return () => window.removeEventListener('scroll', handleScroll);
+    }, []);
 
     useEffect(() => {
         // Initialiser AOS
@@ -82,42 +131,108 @@ export default function HomePage() {
         }
     };
 
+    // Composant de lien de navigation
+    const NavLink = ({ section }) => (
+        <button
+            onClick={() => scrollToSection(section.id)}
+            className={`relative px-3 py-2 text-sm font-medium transition-colors duration-200 ${
+                activeSection === section.id
+                    ? 'text-[#00288e]'
+                    : 'text-slate-500 hover:text-[#00288e]'
+            }`}
+        >
+            {section.label}
+            {activeSection === section.id && (
+                <span className="absolute bottom-0 left-0 w-full h-0.5 bg-[#00288e] transform scale-x-100 transition-transform duration-200" />
+            )}
+        </button>
+    );
+
     return (
         <div className="bg-[#f9f9ff] text-[#111c2d] font-['Inter'] antialiased">
-            {/* Top Navigation Bar */}
+            {/* Top Navigation Bar - Améliorée */}
             <header 
                 className="flex justify-between items-center px-6 h-16 w-full fixed top-0 z-50 bg-white/95 backdrop-blur-sm shadow-sm border-b border-slate-200"
                 data-aos="fade-down"
                 data-aos-duration="600"
             >
                 <div className="flex items-center gap-3">
-                    <svg className="w-8 h-8 text-blue-800" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99zM6.5 16c-.83 0-1.5-.67-1.5-1.5S5.67 13 6.5 13s1.5.67 1.5 1.5S7.33 16 6.5 16zm11 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zM5 11l1.5-4.5h11L19 11H5z"/>
-                    </svg>
-                    <span className="text-xl font-black text-blue-800 tracking-tighter">LocationApp</span>
-                    <nav className="hidden md:flex items-center gap-6 text-sm font-medium tracking-tight ml-8">
-                        <a className="text-blue-800 border-b-2 border-blue-800 pb-1 hover:text-blue-700 transition-colors" href="#">Solutions</a>
-                        <a className="text-slate-500 hover:text-blue-700 transition-colors" href="#">Fleet</a>
-                        <a className="text-slate-500 hover:text-blue-700 transition-colors" href="#">Pricing</a>
-                        <a className="text-slate-500 hover:text-blue-700 transition-colors" href="#">Support</a>
+                    <button 
+                        onClick={() => scrollToSection('hero')}
+                        className="flex items-center gap-3 hover:opacity-80 transition-opacity"
+                    >
+                        <svg className="w-8 h-8 text-blue-800" viewBox="0 0 24 24" fill="currentColor">
+                            <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99z"/>
+                        </svg>
+                        <span className="text-xl font-black text-blue-800 tracking-tighter">LocationApp</span>
+                    </button>
+                    
+                    {/* Navigation Desktop - Liens vers sections */}
+                    <nav className="hidden md:flex items-center gap-2 ml-8">
+                        {sections.map((section) => (
+                            <NavLink key={section.id} section={section} />
+                        ))}
                     </nav>
                 </div>
+
                 <div className="flex items-center gap-4">
-                    <button className="hidden lg:flex items-center text-slate-500 px-3 py-1 hover:text-blue-700 transition-colors">
-                        <span className="material-symbols-outlined mr-2">help_outline</span>
+                    {/* Bouton Menu Mobile */}
+                    <button 
+                        onClick={() => setIsMenuOpen(!isMenuOpen)}
+                        className="md:hidden p-2 rounded-lg hover:bg-gray-100 transition-colors"
+                        aria-label="Menu navigation"
+                    >
+                        <svg className="w-6 h-6 text-[#00288e]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            {isMenuOpen ? (
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                            ) : (
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
+                            )}
+                        </svg>
                     </button>
+
                     <button 
                         onClick={handleGetStarted}
-                        className="bg-[#00288e] text-white px-4 py-2 rounded-lg font-semibold text-sm hover:bg-[#001f6e] transition-all transform hover:scale-105"
+                        className="bg-[#00288e] text-white px-4 py-2 rounded-lg font-semibold text-sm hover:bg-[#001f6e] transition-all transform hover:scale-105 whitespace-nowrap"
                     >
-                        Commencer 
+                        {isAuth ? 'Dashboard' : 'Commencer'}
                     </button>
                 </div>
             </header>
 
+            {/* Menu Mobile */}
+            {isMenuOpen && (
+                <div className="fixed top-16 left-0 right-0 bg-white border-b border-slate-200 shadow-lg z-40 md:hidden">
+                    <nav className="flex flex-col p-4 space-y-2">
+                        {sections.map((section) => (
+                            <button
+                                key={section.id}
+                                onClick={() => scrollToSection(section.id)}
+                                className={`text-left px-4 py-3 rounded-lg text-sm font-medium transition-colors ${
+                                    activeSection === section.id
+                                        ? 'bg-[#00288e]/10 text-[#00288e]'
+                                        : 'text-slate-600 hover:bg-gray-50'
+                                }`}
+                            >
+                                {section.label}
+                            </button>
+                        ))}
+                        {!isAuth && (
+                            <button
+                                onClick={() => router.push('/login')}
+                                className="text-left px-4 py-3 rounded-lg text-sm font-medium text-slate-600 hover:bg-gray-50"
+                            >
+                                Connexion
+                            </button>
+                        )}
+                    </nav>
+                </div>
+            )}
+
             <main className="pt-16">
-                {/* Hero Section */}
-                <section className="relative min-h-[870px] flex items-center overflow-hidden bg-white">
+                {/* Hero Section - Ajout de l'ID */}
+                <section id="hero" className="relative min-h-[870px] flex items-center overflow-hidden bg-white">
+                    {/* Contenu existant inchangé */}
                     <div className="absolute inset-0 z-0">
                         <div className="absolute inset-0 bg-gradient-to-r from-white via-white/90 to-transparent z-10"></div>
                         <img 
@@ -161,7 +276,10 @@ export default function HomePage() {
                                 >
                                     Commencer maintenant
                                 </button>
-                                <button className="bg-white text-[#00288e] border-2 border-[#00288e] text-lg px-8 py-4 rounded-xl hover:bg-gray-50 transition-all font-semibold transform hover:scale-105">
+                                <button 
+                                    onClick={() => scrollToSection('features')}
+                                    className="bg-white text-[#00288e] border-2 border-[#00288e] text-lg px-8 py-4 rounded-xl hover:bg-gray-50 transition-all font-semibold transform hover:scale-105"
+                                >
                                     En savoir plus
                                 </button>
                             </div>
@@ -194,8 +312,8 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                {/* Stats Section */}
-                <section className="py-20 bg-[#f9f9ff]">
+                {/* Stats Section - Ajout de l'ID */}
+                <section id="stats" className="py-20 bg-[#f9f9ff]">
                     <div className="container mx-auto px-6 max-w-7xl">
                         <div className="grid grid-cols-1 md:grid-cols-4 gap-8">
                             {[
@@ -219,8 +337,8 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                {/* Features Bento Grid */}
-                <section className="py-24 bg-white">
+                {/* Features Section - Ajout de l'ID */}
+                <section id="features" className="py-24 bg-white">
                     <div className="container mx-auto px-6 max-w-7xl">
                         <div 
                             className="mb-16 text-center max-w-3xl mx-auto"
@@ -313,8 +431,8 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                {/* Image Gallery Section */}
-                <section className="py-24 bg-[#f9f9ff]">
+                {/* Image Gallery Section - Ajout de l'ID */}
+                <section id="gallery" className="py-24 bg-[#f9f9ff]">
                     <div className="container mx-auto px-6 max-w-7xl">
                         <div 
                             className="mb-16 text-center max-w-3xl mx-auto"
@@ -354,8 +472,8 @@ export default function HomePage() {
                     </div>
                 </section>
 
-                {/* CTA Section */}
-                <section className="py-24 bg-[#00288e] overflow-hidden relative">
+                {/* CTA Section - Ajout de l'ID */}
+                <section id="cta" className="py-24 bg-[#00288e] overflow-hidden relative">
                     <div className="absolute inset-0">
                         <img 
                             src={images.ctaBackground} 
@@ -402,7 +520,7 @@ export default function HomePage() {
                 </section>
             </main>
 
-            {/* Footer */}
+            {/* Footer avec liens de navigation */}
             <footer className="bg-[#111c2d] text-white pt-20 pb-10">
                 <div className="container mx-auto px-6 max-w-7xl">
                     <div className="grid grid-cols-1 md:grid-cols-4 lg:grid-cols-5 gap-12 mb-16">
@@ -431,12 +549,12 @@ export default function HomePage() {
                             </div>
                         </div>
                         <div data-aos="fade-up" data-aos-delay="200">
-                            <h4 className="text-base mb-6 font-semibold">Produit</h4>
+                            <h4 className="text-base mb-6 font-semibold">Navigation</h4>
                             <ul className="space-y-4 text-slate-400">
-                                <li><a className="hover:text-white transition-colors" href="#">Fonctionnalités</a></li>
-                                <li><a className="hover:text-white transition-colors" href="#">Intégrations</a></li>
-                                <li><a className="hover:text-white transition-colors" href="#">Sécurité</a></li>
-                                <li><a className="hover:text-white transition-colors" href="#">Roadmap</a></li>
+                                <li><button onClick={() => scrollToSection('hero')} className="hover:text-white transition-colors">Accueil</button></li>
+                                <li><button onClick={() => scrollToSection('features')} className="hover:text-white transition-colors">Fonctionnalités</button></li>
+                                <li><button onClick={() => scrollToSection('gallery')} className="hover:text-white transition-colors">Aperçu</button></li>
+                                <li><button onClick={() => scrollToSection('cta')} className="hover:text-white transition-colors">Commencer</button></li>
                             </ul>
                         </div>
                         <div data-aos="fade-up" data-aos-delay="300">

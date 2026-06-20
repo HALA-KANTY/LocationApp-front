@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useRouter } from 'next/router';
+import Link from 'next/link';
 import AOS from 'aos';
 import 'aos/dist/aos.css';
 import api from '../utils/api';
@@ -13,14 +14,15 @@ export default function LoginPage() {
     const [rememberMe, setRememberMe] = useState(false);
     const [message, setMessage] = useState('');
     const [isLoading, setIsLoading] = useState(false);
+    const [isHovered, setIsHovered] = useState(false);
     const router = useRouter();
 
     // Images de fond pour le côté branding
     const brandingImages = {
-        login: 'https://images.unsplash.com/photo-1550355291-bbee04a92027?w=800&q=80', // Voitures de luxe
-        signup: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&q=80', // Voiture moderne
-        fleet: 'https://images.unsplash.com/photo-1580273916550-e323be2ae537?w=800&q=80', // Flotte
-        pattern: 'https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=400&q=60' // Motif abstrait
+        login: 'https://images.unsplash.com/photo-1550355291-bbee04a92027?w=800&q=80',
+        signup: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?w=800&q=80',
+        fleet: 'https://images.unsplash.com/photo-1580273916550-e323be2ae537?w=800&q=80',
+        pattern: 'https://images.unsplash.com/photo-1558618666-fcd25c85f82e?w=400&q=60'
     };
 
     useEffect(() => {
@@ -92,7 +94,94 @@ export default function LoginPage() {
                     font-family: 'Inter', sans-serif;
                     background-color: #f9f9ff;
                 }
+
+                @keyframes float {
+                    0%, 100% { transform: translateY(0px); }
+                    50% { transform: translateY(-20px); }
+                }
+
+                @keyframes pulse-ring {
+                    0% { transform: scale(0.95); opacity: 0.5; }
+                    100% { transform: scale(1.3); opacity: 0; }
+                }
+
+                .float-animation {
+                    animation: float 6s ease-in-out infinite;
+                }
+
+                .pulse-ring::before {
+                    content: '';
+                    position: absolute;
+                    inset: -4px;
+                    border-radius: inherit;
+                    background: inherit;
+                    animation: pulse-ring 2s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+                    z-index: -1;
+                }
             `}</style>
+
+            {/* Bouton Retour à l'accueil - Design amélioré */}
+            <Link 
+                href="/"
+                className="fixed top-6 left-6 z-50 group flex items-center gap-2 px-4 py-2.5 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-xl shadow-lg hover:shadow-xl transition-all duration-300 hover:-translate-y-0.5"
+                onMouseEnter={() => setIsHovered(true)}
+                onMouseLeave={() => setIsHovered(false)}
+            >
+                <div className="relative">
+                    <svg 
+                        className={`w-5 h-5 transition-all duration-300 ${
+                            isHovered ? 'text-[#00288e] -translate-x-1' : 'text-slate-600'
+                        }`}
+                        fill="none" 
+                        viewBox="0 0 24 24" 
+                        stroke="currentColor"
+                    >
+                        <path 
+                            strokeLinecap="round" 
+                            strokeLinejoin="round" 
+                            strokeWidth={2} 
+                            d="M10 19l-7-7m0 0l7-7m-7 7h18" 
+                        />
+                    </svg>
+                    {isHovered && (
+                        <span className="absolute -bottom-1 left-1/2 transform -translate-x-1/2 w-1 h-1 bg-[#00288e] rounded-full animate-ping"></span>
+                    )}
+                </div>
+                <span className={`text-sm font-medium transition-colors duration-300 ${
+                    isHovered ? 'text-[#00288e]' : 'text-slate-600'
+                }`}>
+                    Retour à l'accueil
+                </span>
+                {isHovered && (
+                    <svg 
+                        className="w-4 h-4 text-[#00288e] animate-pulse"
+                        fill="currentColor" 
+                        viewBox="0 0 20 20"
+                    >
+                        <path d="M10.707 2.293a1 1 0 00-1.414 0l-7 7a1 1 0 001.414 1.414L4 10.414V17a1 1 0 001 1h2a1 1 0 001-1v-2a1 1 0 011-1h2a1 1 0 011 1v2a1 1 0 001 1h2a1 1 0 001-1v-6.586l.293.293a1 1 0 001.414-1.414l-7-7z" />
+                    </svg>
+                )}
+            </Link>
+
+            {/* Bouton Retour mobile (version compacte) */}
+            <Link 
+                href="/"
+                className="fixed top-6 right-6 z-50 lg:hidden w-10 h-10 bg-white/95 backdrop-blur-sm border border-slate-200 rounded-full shadow-lg hover:shadow-xl transition-all duration-300 flex items-center justify-center hover:bg-[#00288e] hover:border-[#00288e] group"
+            >
+                <svg 
+                    className="w-5 h-5 text-slate-600 group-hover:text-white transition-colors"
+                    fill="none" 
+                    viewBox="0 0 24 24" 
+                    stroke="currentColor"
+                >
+                    <path 
+                        strokeLinecap="round" 
+                        strokeLinejoin="round" 
+                        strokeWidth={2} 
+                        d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" 
+                    />
+                </svg>
+            </Link>
 
             <main className="flex min-h-screen w-full">
                 {/* Left Side: Branding avec images */}
@@ -121,12 +210,12 @@ export default function LoginPage() {
                     <div className="relative z-30 flex flex-col justify-between p-16 w-full text-white">
                         {/* Logo */}
                         <div data-aos="fade-down" data-aos-delay="200">
-                            <div className="flex items-center gap-3">
+                            <Link href="/" className="flex items-center gap-3 hover:opacity-80 transition-opacity">
                                 <svg className="w-10 h-10" viewBox="0 0 24 24" fill="currentColor">
                                     <path d="M18.92 6.01C18.72 5.42 18.16 5 17.5 5h-11c-.66 0-1.21.42-1.42 1.01L3 12v8c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h12v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-8l-2.08-5.99z"/>
                                 </svg>
                                 <span className="text-2xl font-black tracking-tighter">LocationApp</span>
-                            </div>
+                            </Link>
                         </div>
 
                         {/* Contenu principal */}
@@ -448,9 +537,18 @@ export default function LoginPage() {
 
                         {/* Liens légaux */}
                         <div className="mt-12 pt-8 border-t border-[#c4c5d5] flex flex-wrap justify-center gap-6 gap-y-2 opacity-50">
-                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">Conditions d'utilisation</a>
-                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">Politique de confidentialité</a>
-                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">Centre d'aide</a>
+                            <Link href="/" className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors">
+                                Accueil
+                            </Link>
+                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">
+                                Conditions d'utilisation
+                            </a>
+                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">
+                                Politique de confidentialité
+                            </a>
+                            <a className="text-xs text-[#111c2d] hover:text-[#00288e] transition-colors" href="#">
+                                Centre d'aide
+                            </a>
                         </div>
                     </div>
                 </section>
