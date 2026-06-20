@@ -12,14 +12,17 @@ export default function Dashboard() {
     const [searchTerm, setSearchTerm] = useState('');
     const router = useRouter();
 
-    // États pour les modals
-    const [showDeleteModal, setShowDeleteModal] = useState(false);
-    const [showEditModal, setShowEditModal] = useState(false);
-    const [showLogoutModal, setShowLogoutModal] = useState(false);
-    const [showSuccessModal, setShowSuccessModal] = useState(false);
-    const [locationToDelete, setLocationToDelete] = useState(null);
-    const [editFormData, setEditFormData] = useState(null);
-    const [successMessage, setSuccessMessage] = useState('');
+    // États pour les modals - SYSTÈME UNIFIÉ
+    const [modalState, setModalState] = useState({
+        isOpen: false,
+        type: null, // 'success', 'error', 'confirmDelete', 'confirmEdit', 'confirmLogout'
+        title: '',
+        message: '',
+        data: null, // Données supplémentaires (location, etc.)
+        onConfirm: null, // Callback pour les actions de confirmation
+        confirmLabel: '',
+        confirmStyle: '' // Style du bouton de confirmation
+    });
 
     // États pour la pagination
     const [currentPage, setCurrentPage] = useState(1);
@@ -46,6 +49,10 @@ export default function Dashboard() {
         nombre_jours: '',
         taux_journalier: ''
     });
+
+    // État pour le formulaire de modification
+    const [editFormData, setEditFormData] = useState(null);
+    const [showEditPanel, setShowEditPanel] = useState(false);
 
     useEffect(() => {
         const checkAuth = async () => {
@@ -77,21 +84,32 @@ export default function Dashboard() {
         }
     }, []);
 
-    const handleLogout = async () => {
-        try {
-            await api.post('/auth/logout');
-            router.push('/');
-        } catch (error) {
-            console.error('Erreur lors de la déconnexion:', error);
-        }
-    };
-
-    const handleCarSelect = (carName) => {
-        setFormData({
-            ...formData,
-            design_voiture: carName
+    // Fonction unifiée pour ouvrir les modals
+    const openModal = useCallback((config) => {
+        setModalState({
+            isOpen: true,
+            type: config.type,
+            title: config.title,
+            message: config.message,
+            data: config.data || null,
+            onConfirm: config.onConfirm || null,
+            confirmLabel: config.confirmLabel || 'Confirmer',
+            confirmStyle: config.confirmStyle || 'primary' // 'primary', 'danger', 'warning'
         });
-    };
+    }, []);
+
+    // Fonction pour fermer le modal
+    const closeModal = useCallback(() => {
+        setModalState(prev => ({ ...prev, isOpen: false }));
+    }, []);
+
+    // Gestionnaire de confirmation
+    const handleModalConfirm = useCallback(async () => {
+        if (modalState.onConfirm) {
+            await modalState.onConfirm();
+        }
+        closeModal();
+    }, [modalState, closeModal]);
 
     // ==================== AJOUTER ====================
     const handleAddLocation = async (e) => {
@@ -100,75 +118,124 @@ export default function Dashboard() {
             const res = await api.post('/locations', formData);
             setFormData({ nom_loc: '', design_voiture: '', nombre_jours: '', taux_journalier: '' });
             await fetchLocations();
-            setSuccessMessage('Location ajoutée avec succès !');
-            setShowSuccessModal(true);
-            // Redirection vers la liste après fermeture du modal de succès
-            setSuccessCallback(() => setActiveMenu('liste'));
+            
+            // Modal de succès
+            openModal({
+                type: 'success',
+                title: 'Location ajoutée !',
+                message: 'La location a été enregistrée avec succès.',
+                data: { redirectTo: 'liste' }
+            });
         } catch (error) {
-            setSuccessMessage(error.response?.data?.message || 'Erreur lors de l\'ajout');
-            setShowSuccessModal(true);
-            setSuccessCallback(null);
+            // Modal d'erreur
+            openModal({
+                type: 'error',
+                title: 'Erreur lors de l\'ajout',
+                message: error.response?.data?.message || 'Une erreur est survenue lors de l\'ajout de la location.',
+                data: null
+            });
         }
     };
 
-    // Callback pour le modal de succès
-    const [successCallback, setSuccessCallback] = useState(null);
-
-    const handleCloseSuccessModal = () => {
-        setShowSuccessModal(false);
-        if (successCallback) {
-            successCallback();
-            setSuccessCallback(null);
-        }
-    };
-
-    // ==================== MODIFIER (MODAL) ====================
-    const openEditModal = (loc) => {
+    // ==================== MODIFIER ====================
+    const openEditPanel = (loc) => {
         setEditFormData({ ...loc });
-        setShowEditModal(true);
+        setShowEditPanel(true);
     };
 
-    const handleUpdate = async () => {
+    const handleUpdate = async (e) => {
+        e.preventDefault();
         if (!editFormData) return;
+        
         try {
-            const res = await api.put(`/locations/${editFormData.numloc}`, editFormData);
-            setShowEditModal(false);
+            await api.put(`/locations/${editFormData.numloc}`, editFormData);
+            setShowEditPanel(false);
             setEditFormData(null);
-            fetchLocations();
-            setSuccessMessage('Location modifiée avec succès !');
-            setShowSuccessModal(true);
-            setSuccessCallback(null);
+            await fetchLocations();
+            
+            // Modal de succès
+            openModal({
+                type: 'success',
+                title: 'Location modifiée !',
+                message: 'La location a été mise à jour avec succès.',
+                data: null
+            });
         } catch (error) {
-            setShowEditModal(false);
-            setSuccessMessage(error.response?.data?.message || 'Erreur lors de la modification');
-            setShowSuccessModal(true);
-            setSuccessCallback(null);
+            // Modal d'erreur
+            openModal({
+                type: 'error',
+                title: 'Erreur de modification',
+                message: error.response?.data?.message || 'Impossible de modifier la location.',
+                data: null
+            });
         }
     };
 
-    // ==================== SUPPRIMER (MODAL) ====================
-    const openDeleteModal = (id) => {
-        setLocationToDelete(id);
-        setShowDeleteModal(true);
+    // ==================== SUPPRIMER ====================
+    const confirmDeleteLocation = (loc) => {
+        openModal({
+            type: 'confirmDelete',
+            title: 'Confirmer la suppression',
+            message: `Êtes-vous sûr de vouloir supprimer la location de "${loc.nom_loc}" ? Cette action est irréversible.`,
+            data: loc,
+            confirmLabel: 'Supprimer définitivement',
+            confirmStyle: 'danger',
+            onConfirm: async () => {
+                try {
+                    await api.delete(`/locations/${loc.numloc}`);
+                    await fetchLocations();
+                    
+                    // Modal de succès après suppression
+                    setTimeout(() => {
+                        openModal({
+                            type: 'success',
+                            title: 'Location supprimée',
+                            message: 'La location a été supprimée avec succès.',
+                            data: null
+                        });
+                    }, 100);
+                } catch (error) {
+                    setTimeout(() => {
+                        openModal({
+                            type: 'error',
+                            title: 'Erreur de suppression',
+                            message: error.response?.data?.message || 'Impossible de supprimer la location.',
+                            data: null
+                        });
+                    }, 100);
+                }
+            }
+        });
     };
 
-    const confirmDelete = async () => {
-        if (!locationToDelete) return;
-        try {
-            await api.delete(`/locations/${locationToDelete}`);
-            setShowDeleteModal(false);
-            setLocationToDelete(null);
-            fetchLocations();
-            setSuccessMessage('Location supprimée avec succès !');
-            setShowSuccessModal(true);
-            setSuccessCallback(null);
-        } catch (error) {
-            setShowDeleteModal(false);
-            setSuccessMessage('Erreur lors de la suppression');
-            setShowSuccessModal(true);
-            setSuccessCallback(null);
-        }
+    // ==================== DÉCONNEXION ====================
+    const confirmLogout = () => {
+        openModal({
+            type: 'confirmLogout',
+            title: 'Confirmer la déconnexion',
+            message: 'Voulez-vous vraiment vous déconnecter ? Vous serez redirigé vers la page d\'accueil.',
+            data: null,
+            confirmLabel: 'Se déconnecter',
+            confirmStyle: 'warning',
+            onConfirm: async () => {
+                try {
+                    await api.post('/auth/logout');
+                    router.push('/');
+                } catch (error) {
+                    console.error('Erreur lors de la déconnexion:', error);
+                    router.push('/');
+                }
+            }
+        });
     };
+
+    // Gestion du callback après succès (redirection)
+    const handleSuccessClose = useCallback(() => {
+        if (modalState.data?.redirectTo) {
+            setActiveMenu(modalState.data.redirectTo);
+        }
+        closeModal();
+    }, [modalState, closeModal]);
 
     // ==================== STATISTIQUES ====================
     const loyers = useMemo(() => 
@@ -210,7 +277,6 @@ export default function Dashboard() {
         return filteredLocations.slice(startIndex, endIndex);
     }, [filteredLocations, currentPage]);
 
-    // Reset page quand on change de recherche
     useEffect(() => {
         setCurrentPage(1);
     }, [searchTerm]);
@@ -242,7 +308,6 @@ export default function Dashboard() {
         return name.split(' ').map(n => n?.[0] || '').join('').toUpperCase() || '??';
     };
 
-    // Fonction pour formater en Ariary
     const formatAriary = (amount) => {
         return new Intl.NumberFormat('fr-MG', {
             style: 'currency',
@@ -250,6 +315,13 @@ export default function Dashboard() {
             minimumFractionDigits: 0,
             maximumFractionDigits: 0
         }).format(amount).replace('MGA', 'Ar');
+    };
+
+    const handleCarSelect = (carName) => {
+        setFormData({
+            ...formData,
+            design_voiture: carName
+        });
     };
 
     if (loading) {
@@ -270,6 +342,40 @@ export default function Dashboard() {
         { id: 'liste', label: 'Liste des locations', icon: 'list_alt' },
         { id: 'bilan', label: 'Bilan et graphique', icon: 'bar_chart' }
     ];
+
+    // Configuration des styles pour les types de modals
+    const modalConfigs = {
+        success: {
+            icon: 'check_circle',
+            iconBg: 'bg-emerald-100',
+            iconColor: 'text-emerald-600',
+            confirmStyle: 'bg-[#00288e] hover:bg-[#1e40af] text-white',
+            confirmLabel: 'OK'
+        },
+        error: {
+            icon: 'error',
+            iconBg: 'bg-red-100',
+            iconColor: 'text-red-600',
+            confirmStyle: 'bg-[#00288e] hover:bg-[#1e40af] text-white',
+            confirmLabel: 'Fermer'
+        },
+        confirmDelete: {
+            icon: 'warning',
+            iconBg: 'bg-red-100',
+            iconColor: 'text-red-600',
+            confirmStyle: 'bg-red-600 hover:bg-red-700 text-white',
+            confirmLabel: modalState.confirmLabel || 'Supprimer'
+        },
+        confirmLogout: {
+            icon: 'logout',
+            iconBg: 'bg-amber-100',
+            iconColor: 'text-amber-600',
+            confirmStyle: 'bg-amber-600 hover:bg-amber-700 text-white',
+            confirmLabel: modalState.confirmLabel || 'Déconnexion'
+        }
+    };
+
+    const currentModalConfig = modalConfigs[modalState.type] || modalConfigs.success;
 
     return (
         <>
@@ -375,7 +481,7 @@ export default function Dashboard() {
                             </div>
                         </div>
                         <button
-                            onClick={() => setShowLogoutModal(true)}
+                            onClick={confirmLogout}
                             className="w-full flex items-center gap-3 py-2 px-3 text-[#757684] hover:text-red-600 hover:bg-red-50 rounded-lg transition-all duration-200 text-sm font-medium"
                         >
                             <span className="material-symbols-outlined">logout</span>
@@ -696,14 +802,14 @@ export default function Dashboard() {
                                                                     <td className="px-6 py-4 text-right">
                                                                         <div className="flex items-center justify-end gap-2">
                                                                             <button 
-                                                                                onClick={() => openEditModal(loc)} 
+                                                                                onClick={() => openEditPanel(loc)} 
                                                                                 className="p-1.5 text-[#757684] hover:text-[#00288e] hover:bg-blue-50 rounded-lg transition-colors"
                                                                                 title="Modifier"
                                                                             >
                                                                                 <span className="material-symbols-outlined text-sm">edit</span>
                                                                             </button>
                                                                             <button 
-                                                                                onClick={() => openDeleteModal(loc.numloc)} 
+                                                                                onClick={() => confirmDeleteLocation(loc)} 
                                                                                 className="p-1.5 text-[#757684] hover:text-[#ba1a1a] hover:bg-red-50 rounded-lg transition-colors"
                                                                                 title="Supprimer"
                                                                             >
@@ -900,7 +1006,6 @@ export default function Dashboard() {
                                                         </div>
                                                     </div>
 
-                                                    {/* Axe horizontal */}
                                                     <div className="mt-4 pt-4 border-t border-slate-100">
                                                         <div className="flex justify-between text-[10px] text-[#757684] font-bold px-8">
                                                             <span>0 Ar</span>
@@ -962,57 +1067,53 @@ export default function Dashboard() {
                     </div>
                 </main>
 
-                {/* MODAL DE CONFIRMATION/SUCCÈS */}
-                {showSuccessModal && (
+                {/* ============ MODAL UNIFIÉ ============ */}
+                {modalState.isOpen && (
                     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
                         <div className="bg-white rounded-xl shadow-xl max-w-md w-full animate-modal-in">
                             <div className="p-6 text-center">
-                                <div className="w-16 h-16 bg-emerald-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                                    <span className="material-symbols-outlined text-emerald-600 text-3xl">check_circle</span>
+                                {/* Icône selon le type */}
+                                <div className={`w-16 h-16 ${currentModalConfig.iconBg} rounded-full flex items-center justify-center mx-auto mb-4`}>
+                                    <span className={`material-symbols-outlined ${currentModalConfig.iconColor} text-3xl`}>
+                                        {currentModalConfig.icon}
+                                    </span>
                                 </div>
-                                <h3 className="text-xl font-semibold text-[#111c2d] mb-2">Succès</h3>
-                                <p className="text-[#444653] mb-6">{successMessage}</p>
-                                <button 
-                                    onClick={handleCloseSuccessModal}
-                                    className="px-6 py-2.5 rounded-lg bg-[#00288e] text-white hover:bg-[#1e40af] transition-colors text-sm font-medium"
-                                >
-                                    OK
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
 
-                {/* MODAL DE SUPPRESSION */}
-                {showDeleteModal && (
-                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-xl shadow-xl max-w-md w-full animate-modal-in">
-                            <div className="p-6">
-                                <div className="flex items-center gap-3 mb-4">
-                                    <div className="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
-                                        <span className="material-symbols-outlined text-red-600 text-2xl">warning</span>
-                                    </div>
-                                    <div>
-                                        <h3 className="text-xl font-semibold text-[#111c2d]">Confirmation</h3>
-                                        <p className="text-sm text-[#757684]">Êtes-vous sûr de vouloir supprimer ?</p>
-                                    </div>
-                                </div>
+                                {/* Titre */}
+                                <h3 className="text-xl font-semibold text-[#111c2d] mb-2">
+                                    {modalState.title}
+                                </h3>
+
+                                {/* Message */}
                                 <p className="text-[#444653] mb-6">
-                                    Cette action est irréversible et supprimera définitivement cette location.
+                                    {modalState.message}
                                 </p>
-                                <div className="flex gap-3 justify-end">
+
+                                {/* Boutons selon le type de modal */}
+                                <div className="flex gap-3 justify-center">
+                                    {/* Bouton Annuler pour les confirmations */}
+                                    {(modalState.type === 'confirmDelete' || modalState.type === 'confirmLogout') && (
+                                        <button 
+                                            onClick={closeModal}
+                                            className="px-6 py-2.5 rounded-lg border border-gray-300 text-[#444653] hover:bg-slate-50 transition-colors text-sm font-medium"
+                                        >
+                                            Annuler
+                                        </button>
+                                    )}
+
+                                    {/* Bouton de confirmation/fermeture */}
                                     <button 
-                                        onClick={() => setShowDeleteModal(false)}
-                                        className="px-4 py-2 rounded-lg border border-gray-300 text-[#444653] hover:bg-slate-50 transition-colors text-sm font-medium"
+                                        onClick={modalState.type === 'success' || modalState.type === 'error' ? (modalState.type === 'success' ? handleSuccessClose : closeModal) : handleModalConfirm}
+                                        className={`px-6 py-2.5 rounded-lg text-sm font-medium transition-colors ${
+                                            modalState.type === 'success' || modalState.type === 'error'
+                                                ? 'bg-[#00288e] text-white hover:bg-[#1e40af]'
+                                                : currentModalConfig.confirmStyle
+                                        }`}
                                     >
-                                        Annuler
-                                    </button>
-                                    <button 
-                                        onClick={confirmDelete}
-                                        className="px-4 py-2 rounded-lg bg-red-600 text-white hover:bg-red-700 transition-colors text-sm font-medium flex items-center gap-2"
-                                    >
-                                        <span className="material-symbols-outlined text-sm">delete</span>
-                                        Supprimer
+                                        {modalState.type === 'success' || modalState.type === 'error'
+                                            ? (modalState.type === 'success' ? 'OK' : 'Fermer')
+                                            : currentModalConfig.confirmLabel
+                                        }
                                     </button>
                                 </div>
                             </div>
@@ -1020,8 +1121,8 @@ export default function Dashboard() {
                     </div>
                 )}
 
-                {/* MODAL DE MODIFICATION */}
-                {showEditModal && editFormData && (
+                {/* ============ PANNEAU DE MODIFICATION ============ */}
+                {showEditPanel && editFormData && (
                     <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
                         <div className="bg-white rounded-xl shadow-xl max-w-2xl w-full animate-modal-in">
                             <div className="p-6 border-b border-gray-100">
@@ -1033,158 +1134,128 @@ export default function Dashboard() {
                                         <h3 className="text-xl font-semibold text-[#111c2d]">Modifier la location</h3>
                                     </div>
                                     <button 
-                                        onClick={() => setShowEditModal(false)}
+                                        onClick={() => {
+                                            setShowEditPanel(false);
+                                            setEditFormData(null);
+                                        }}
                                         className="p-1 hover:bg-gray-100 rounded-lg transition-colors"
                                     >
                                         <span className="material-symbols-outlined text-[#757684]">close</span>
                                     </button>
                                 </div>
                             </div>
-                            <div className="p-6">
-                                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                                    <div className="space-y-2">
-                                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
-                                            Nom du locataire *
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={editFormData.nom_loc}
-                                            onChange={(e) => setEditFormData({...editFormData, nom_loc: e.target.value})}
-                                            className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
-                                        />
+                            <form onSubmit={handleUpdate}>
+                                <div className="p-6">
+                                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
+                                                Nom du locataire *
+                                            </label>
+                                            <input
+                                                type="text"
+                                                value={editFormData.nom_loc}
+                                                onChange={(e) => setEditFormData({...editFormData, nom_loc: e.target.value})}
+                                                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
+                                                Désignation de la voiture *
+                                            </label>
+                                            <select
+                                                value={editFormData.design_voiture}
+                                                onChange={(e) => setEditFormData({...editFormData, design_voiture: e.target.value})}
+                                                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900 appearance-none cursor-pointer"
+                                                required
+                                            >
+                                                <option value="">Choisir un véhicule...</option>
+                                                {carModels.map(car => (
+                                                    <option key={car.id} value={car.name}>
+                                                        {car.name} - {car.category}
+                                                    </option>
+                                                ))}
+                                            </select>
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
+                                                Nombre de jours *
+                                            </label>
+                                            <input
+                                                type="number"
+                                                value={editFormData.nombre_jours}
+                                                onChange={(e) => setEditFormData({...editFormData, nombre_jours: parseInt(e.target.value) || 0})}
+                                                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
+                                                min="1"
+                                                required
+                                            />
+                                        </div>
+
+                                        <div className="space-y-2">
+                                            <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
+                                                Taux journalier (Ar) *
+                                            </label>
+                                            <input
+                                                type="number"
+                                                step="0.01"
+                                                value={editFormData.taux_journalier}
+                                                onChange={(e) => setEditFormData({...editFormData, taux_journalier: e.target.value})}
+                                                className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
+                                                min="0"
+                                                placeholder="0.00"
+                                                required
+                                            />
+                                            <p className="text-xs text-gray-400">Saisissez manuellement le taux journalier en Ariary</p>
+                                        </div>
                                     </div>
 
-                                    <div className="space-y-2">
-                                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
-                                            Désignation de la voiture *
-                                        </label>
-                                        <select
-                                            value={editFormData.design_voiture}
-                                            onChange={(e) => {
-                                                setEditFormData({
-                                                    ...editFormData,
-                                                    design_voiture: e.target.value
-                                                });
+                                    <div className="mt-6 p-4 bg-blue-50 rounded-lg">
+                                        <div className="flex justify-between items-center">
+                                            <span className="text-sm font-semibold text-[#444653]">Total à payer :</span>
+                                            <span className="text-2xl font-bold text-[#00288e]">
+                                                {formatAriary(editFormData.nombre_jours * editFormData.taux_journalier)}
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    <div className="flex gap-3 justify-end mt-6 pt-6 border-t border-gray-100">
+                                        <button 
+                                            type="button"
+                                            onClick={() => {
+                                                setShowEditPanel(false);
+                                                setEditFormData(null);
                                             }}
-                                            className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900 appearance-none cursor-pointer"
+                                            className="px-4 py-2 rounded-lg border border-gray-300 text-[#444653] hover:bg-slate-50 transition-colors text-sm font-medium"
                                         >
-                                            <option value="">Choisir un véhicule...</option>
-                                            {carModels.map(car => (
-                                                <option key={car.id} value={car.name}>
-                                                    {car.name} - {car.category}
-                                                </option>
-                                            ))}
-                                        </select>
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
-                                            Nombre de jours *
-                                        </label>
-                                        <input
-                                            type="number"
-                                            value={editFormData.nombre_jours}
-                                            onChange={(e) => setEditFormData({...editFormData, nombre_jours: parseInt(e.target.value) || 0})}
-                                            className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
-                                            min="1"
-                                        />
-                                    </div>
-
-                                    <div className="space-y-2">
-                                        <label className="block text-xs font-semibold uppercase tracking-wider text-[#444653]">
-                                            Taux journalier (Ar) *
-                                        </label>
-                                        <input
-                                            type="number"
-                                            step="0.01"
-                                            value={editFormData.taux_journalier}
-                                            onChange={(e) => setEditFormData({...editFormData, taux_journalier: e.target.value})}
-                                            className="w-full bg-white border border-gray-300 rounded-lg px-4 py-3 text-sm focus:ring-2 focus:ring-[#00288e]/20 focus:border-[#00288e] outline-none transition-all text-gray-900"
-                                            min="0"
-                                            placeholder="0.00"
-                                        />
-                                        <p className="text-xs text-gray-400">Saisissez manuellement le taux journalier en Ariary</p>
+                                            Annuler
+                                        </button>
+                                        <button 
+                                            type="submit"
+                                            className="px-6 py-2 rounded-lg bg-[#00288e] text-white hover:bg-[#1e40af] transition-colors text-sm font-medium flex items-center gap-2"
+                                        >
+                                            <span className="material-symbols-outlined text-sm">save</span>
+                                            Enregistrer
+                                        </button>
                                     </div>
                                 </div>
-
-                                <div className="mt-6 p-4 bg-blue-50 rounded-lg">
-                                    <div className="flex justify-between items-center">
-                                        <span className="text-sm font-semibold text-[#444653]">Total à payer :</span>
-                                        <span className="text-2xl font-bold text-[#00288e]">
-                                            {formatAriary(editFormData.nombre_jours * editFormData.taux_journalier)}
-                                        </span>
-                                    </div>
-                                </div>
-
-                                <div className="flex gap-3 justify-end mt-6 pt-6 border-t border-gray-100">
-                                    <button 
-                                        onClick={() => setShowEditModal(false)}
-                                        className="px-4 py-2 rounded-lg border border-gray-300 text-[#444653] hover:bg-slate-50 transition-colors text-sm font-medium"
-                                    >
-                                        Annuler
-                                    </button>
-                                    <button 
-                                        onClick={handleUpdate}
-                                        className="px-6 py-2 rounded-lg bg-[#00288e] text-white hover:bg-[#1e40af] transition-colors text-sm font-medium flex items-center gap-2"
-                                    >
-                                        <span className="material-symbols-outlined text-sm">save</span>
-                                        Enregistrer
-                                    </button>
-                                </div>
-                            </div>
+                            </form>
                         </div>
                     </div>
                 )}
-
-                {/* MODAL DE DÉCONNEXION */}
-                {showLogoutModal && (
-                    <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-                        <div className="bg-white rounded-xl shadow-xl max-w-md w-full animate-modal-in">
-                            <div className="p-6">
-                                <div className="flex items-center gap-3 mb-4">
-                                    <div className="w-12 h-12 bg-amber-100 rounded-full flex items-center justify-center">
-                                        <span className="material-symbols-outlined text-amber-600 text-2xl">logout</span>
-                                    </div>
-                                    <div>
-                                        <h3 className="text-xl font-semibold text-[#111c2d]">Déconnexion</h3>
-                                        <p className="text-sm text-[#757684]">Voulez-vous vraiment vous déconnecter ?</p>
-                                    </div>
-                                </div>
-                                <p className="text-[#444653] mb-6">
-                                    Vous allez être redirigé vers la page d'accueil.
-                                </p>
-                                <div className="flex gap-3 justify-end">
-                                    <button 
-                                        onClick={() => setShowLogoutModal(false)}
-                                        className="px-4 py-2 rounded-lg border border-gray-300 text-[#444653] hover:bg-slate-50 transition-colors text-sm font-medium"
-                                    >
-                                        Annuler
-                                    </button>
-                                    <button 
-                                        onClick={handleLogout}
-                                        className="px-4 py-2 rounded-lg bg-[#00288e] text-white hover:bg-[#1e40af] transition-colors text-sm font-medium flex items-center gap-2"
-                                    >
-                                        <span className="material-symbols-outlined text-sm">logout</span>
-                                        Se déconnecter
-                                    </button>
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
-
-                {/* FAB */}
-                <button 
-                    onClick={() => setActiveMenu('ajouter')}
-                    className="fixed bottom-8 right-8 w-14 h-14 bg-[#00288e] text-white rounded-full shadow-lg hover:bg-[#1e40af] transition-all flex items-center justify-center z-30 group"
-                >
-                    <span className="material-symbols-outlined text-2xl">add</span>
-                    <span className="absolute right-16 bg-[#111c2d] text-white text-xs px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
-                        Nouvelle location
-                    </span>
-                </button>
             </div>
+
+            {/* FAB */}
+            <button 
+                onClick={() => setActiveMenu('ajouter')}
+                className="fixed bottom-8 right-8 w-14 h-14 bg-[#00288e] text-white rounded-full shadow-lg hover:bg-[#1e40af] transition-all flex items-center justify-center z-30 group"
+            >
+                <span className="material-symbols-outlined text-2xl">add</span>
+                <span className="absolute right-16 bg-[#111c2d] text-white text-xs px-3 py-1.5 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap pointer-events-none">
+                    Nouvelle location
+                </span>
+            </button>
         </>
     );
 }
